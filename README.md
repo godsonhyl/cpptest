@@ -1,7 +1,7 @@
 # 全部题目一览
 
 > 共 10 道题：每题包含背景、要求、考察点和参考实现位置；实现说明见 `DESIGN.md` 对应章节。
-> 代码按题分目录：`p1_quote/`、`p2_risk/`、…、`p10_fanout/`，公共类型在 `common/`。
+> 代码统一放在 `src/` 下，按题分目录：`src/p1_quote/`、`src/p2_risk/`、…、`src/p10_fanout/`，公共类型在 `src/common/`。
 
 常考设计手法一览：
 
@@ -291,9 +291,9 @@ bool Risk::check(const Order& order);   // 只校验，不占用额度
 
 ### 参考实现位置
 
-`p5_reservation/reservation_risk.hpp`、
-`p5_reservation/reservation_risk.cpp`、
-`tests/test_p5_p6.cpp::testProblem5()`。
+`src/p5_reservation/reservation_risk.hpp`、
+`src/p5_reservation/reservation_risk.cpp`、
+`src/tests/test_p5_p6.cpp::testProblem5()`。
 
 ---
 
@@ -347,8 +347,8 @@ struct OrderRtn {
 
 ### 参考实现位置
 
-`p6_state/order_state.hpp`、`p6_state/order_state.cpp`、
-`tests/test_p5_p6.cpp::testProblem6()`。
+`src/p6_state/order_state.hpp`、`src/p6_state/order_state.cpp`、
+`src/tests/test_p5_p6.cpp::testProblem6()`。
 
 ---
 
@@ -390,8 +390,8 @@ struct BookDelta { std::string instrument; uint64_t seq; bool isBid; double pric
 
 ### 参考实现位置
 
-`p7_orderbook/order_book.hpp`、`p7_orderbook/order_book.cpp`、
-`tests/test_p7_p10.cpp::testProblem7()`。
+`src/p7_orderbook/order_book.hpp`、`src/p7_orderbook/order_book.cpp`、
+`src/tests/test_p7_p10.cpp::testProblem7()`。
 
 ---
 
@@ -422,8 +422,8 @@ struct BookDelta { std::string instrument; uint64_t seq; bool isBid; double pric
 
 ### 参考实现位置
 
-`p8_ratelimit/rate_limiter.hpp`、`p8_ratelimit/rate_limiter.cpp`、
-`tests/test_p7_p10.cpp::testProblem8()`。
+`src/p8_ratelimit/rate_limiter.hpp`、`src/p8_ratelimit/rate_limiter.cpp`、
+`src/tests/test_p7_p10.cpp::testProblem8()`。
 
 ---
 
@@ -450,8 +450,8 @@ struct BookDelta { std::string instrument; uint64_t seq; bool isBid; double pric
 
 ### 参考实现位置
 
-`p9_queue/bounded_queue.hpp`、
-`tests/test_p7_p10.cpp::testProblem9()`。
+`src/p9_queue/bounded_queue.hpp`、
+`src/tests/test_p7_p10.cpp::testProblem9()`。
 
 ---
 
@@ -479,5 +479,5 @@ struct BookDelta { std::string instrument; uint64_t seq; bool isBid; double pric
 
 ### 参考实现位置
 
-`p10_fanout/fanout.hpp`、
-`tests/test_p7_p10.cpp::testProblem10()`。
+`src/p10_fanout/fanout.hpp`、
+`src/tests/test_p7_p10.cpp::testProblem10()`。

@@ -16,30 +16,30 @@ ctest --test-dir build --output-on-failure
 
 ## Source layout
 
-Each problem lives in its own self-contained top-level directory (`pN_name/`); headers and implementation sit together. `common/` holds only the shared `Order`/`OrderRtn`/`MarketData` types and `toView` helpers. CMake puts the repo root and `common/` on the include path (so headers are included as `p5_reservation/reservation_risk.hpp` or `common/types.hpp`; a `.cpp` includes its sibling header by bare name).
+All code lives under `src/`. Each problem is a self-contained directory `src/pN_name/`; headers and implementation sit together. `src/common/` holds only the shared `Order`/`OrderRtn`/`MarketData` types and `toView` helpers. CMake puts `src/` and `src/common/` on the include path (so headers are included as `p5_reservation/reservation_risk.hpp` or `common/types.hpp`; a `.cpp` includes its sibling header by bare name).
 
 | Area | Files |
 | --- | --- |
-| Problem 1 (quote handling) | `p1_quote/quote.hpp` |
-| Problem 2 (risk control) | `p2_risk/risk.hpp`, `p2_risk/risk.cpp` |
-| Problem 3 (return dispatch) | `p3_dispatch/dispatch.hpp`, `p3_dispatch/observer_dispatch.hpp` |
-| Problem 4 (return trigger) | `p4_strategy/strategy.hpp` |
-| Problem 5 (check-and-reserve risk) | `p5_reservation/reservation_risk.hpp`, `p5_reservation/reservation_risk.cpp` |
-| Problem 6 (order return state machine) | `p6_state/order_state.hpp`, `p6_state/order_state.cpp` |
-| Problem 7 (L2 order book rebuild) | `p7_orderbook/order_book.hpp`, `p7_orderbook/order_book.cpp` |
-| Problem 8 (order rate limiter) | `p8_ratelimit/rate_limiter.hpp`, `p8_ratelimit/rate_limiter.cpp` |
-| Problem 9 (bounded queue / backpressure) | `p9_queue/bounded_queue.hpp` |
-| Problem 10 (slow-consumer fanout) | `p10_fanout/fanout.hpp` |
-| Shared types/helpers | `common/types.hpp`, `common/utils.hpp` |
+| Problem 1 (quote handling) | `src/p1_quote/quote.hpp` |
+| Problem 2 (risk control) | `src/p2_risk/risk.hpp`, `src/p2_risk/risk.cpp` |
+| Problem 3 (return dispatch) | `src/p3_dispatch/dispatch.hpp`, `src/p3_dispatch/observer_dispatch.hpp` |
+| Problem 4 (return trigger) | `src/p4_strategy/strategy.hpp` |
+| Problem 5 (check-and-reserve risk) | `src/p5_reservation/reservation_risk.hpp`, `src/p5_reservation/reservation_risk.cpp` |
+| Problem 6 (order return state machine) | `src/p6_state/order_state.hpp`, `src/p6_state/order_state.cpp` |
+| Problem 7 (L2 order book rebuild) | `src/p7_orderbook/order_book.hpp`, `src/p7_orderbook/order_book.cpp` |
+| Problem 8 (order rate limiter) | `src/p8_ratelimit/rate_limiter.hpp`, `src/p8_ratelimit/rate_limiter.cpp` |
+| Problem 9 (bounded queue / backpressure) | `src/p9_queue/bounded_queue.hpp` |
+| Problem 10 (slow-consumer fanout) | `src/p10_fanout/fanout.hpp` |
+| Shared types/helpers | `src/common/types.hpp`, `src/common/utils.hpp` (under `src/`) |
 | Problem statements (all 10) | `README.md` (problems 1-4 from the interview, problems 5-10 authored in this repo) |
-| Demo / tests | `main.cpp`, `tests/test_all.cpp`, `tests/test_p5_p6.cpp`, `tests/test_p7_p10.cpp` |
+| Demo / tests | `src/main.cpp`, `src/tests/test_all.cpp`, `src/tests/test_p5_p6.cpp`, `src/tests/test_p7_p10.cpp` |
 | Written design/solution notes | `DESIGN.md` (Chinese, per-problem analysis + design) |
 
 ## Implementation notes
 
 - Problem 1: template `printMidPrice(const Quote&)` + a per-broker `QuoteAccess<T>` specialisation (compile-time adapter, no copies, no intermediate struct). New broker = add a `QuoteAccess` specialisation; algorithm untouched. `weightedMidPrice` is a second shared algorithm; `MarketDataC` shows the new-broker path.
 - Problem 2: `Risk::check` = global rules then per-account product rules, split into separate classes: `GlobalRisk` (`risk.global().addRule(...)`, applies to all products — that's where the one-line `BannedInstrumentRule("123456.SH")` lives) and `ProductRisk` (`risk.product().addRule(accountId, ...)`, accountId → rule list, unconfigured accounts pass). `RiskRule` interface + concrete rules (ChiNext cap, single-stock weight, no-ChiNext, cancel ratio, no commodity futures, `BannedInstrumentRule`).
-- Problem 3: two coexisting implementations — `p3_dispatch/dispatch.hpp` (`EventBus` type-indexed pub/sub + `OrderRtnDispatcher`; `Api::onRtnOrder` only calls `dispatch`) and `p3_dispatch/observer_dispatch.hpp` (`cpptest::dispatch::observer`: explicit `OrderRtnHandler` interface + named `ModuleOrderRtnHandler<Module>` adapter + `OrderRtnHandlerList`, no lambdas). Modules stay unrelated; adding `ModuleD` is one `subscribe`/`add` call.
+- Problem 3: two coexisting implementations — `src/p3_dispatch/dispatch.hpp` (`EventBus` type-indexed pub/sub + `OrderRtnDispatcher`; `Api::onRtnOrder` only calls `dispatch`) and `src/p3_dispatch/observer_dispatch.hpp` (`cpptest::dispatch::observer`: explicit `OrderRtnHandler` interface + named `ModuleOrderRtnHandler<Module>` adapter + `OrderRtnHandlerList`, no lambdas). Modules stay unrelated; adding `ModuleD` is one `subscribe`/`add` call.
 - Problem 4: `onMarketData` holds `m_Lock` when calling `sendOrderInternal`, and `onRtnOrder` locks it again — do NOT call `onRtnOrder` synchronously from `sendOrderInternal` (deadlock). Implementation enqueues the synthetic `Filled` return and a worker thread calls `onRtnOrder` after the lock is released, so internal and external paths share one handler.
 - Problem 5: `ReservationRisk` pairs check with reservation atomically under a per-account mutex (TOCTOU fix): `tryReserve(Order)` returns a `Reservation{token, accountId}` or invalid; `token` is a random non-zero 64-bit value (unguessable, bound to accountId); `onFilled(token, notional)` moves reserved → used (partial fills); `release(token)` frees the rest. Limits: total + single-instrument notional; unconfigured accounts unlimited. Token ops are idempotent (reservation erased on completion).
 - Problem 6: `OrderTracker` state machine keyed by `orderId` with per-order `seq`: `onReturn` applies in-order (buffers gaps in `std::map<seq, OrderRtn>`, drains when filled), ignores duplicates (`seq <= lastAppliedSeq`), rejects invalid transitions (terminal states immutable, `filledQty` monotonic, `qty` immutable after first return, `Filled` beats late `Canceled`, `CancelRejected` clears `cancelPending`). A `requestCancel(orderId)` before the first return survives the first `New` (only the first return itself does not clear `cancelPending`). Invalid transitions still consume that seq. `forget(orderId)` / `trackedOrderCount()` allow cleanup; all methods mutex-protected.

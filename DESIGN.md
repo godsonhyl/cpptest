@@ -21,18 +21,18 @@ ctest --test-dir build --output-on-failure
 
 | 题目 | 代码 |
 | --- | --- |
-| 1 行情处理 | `p1_quote/quote.hpp` |
-| 2 风控设计 | `p2_risk/risk.hpp`、`p2_risk/risk.cpp` |
-| 3 回报分发 | `p3_dispatch/dispatch.hpp`、`p3_dispatch/observer_dispatch.hpp` |
-| 4 回报触发 | `p4_strategy/strategy.hpp` |
-| 5 共享账户并发风控 | `p5_reservation/reservation_risk.hpp`、`p5_reservation/reservation_risk.cpp` |
-| 6 回报状态机 | `p6_state/order_state.hpp`、`p6_state/order_state.cpp` |
-| 7 L2 盘口重建 | `p7_orderbook/order_book.hpp`、`p7_orderbook/order_book.cpp` |
-| 8 报单限流 | `p8_ratelimit/rate_limiter.hpp`、`p8_ratelimit/rate_limiter.cpp` |
-| 9 有界队列 | `p9_queue/bounded_queue.hpp` |
-| 10 慢消费者广播 | `p10_fanout/fanout.hpp` |
-| 公共类型 | `common/types.hpp`、`common/utils.hpp` |
-| 演示 / 自测 | `main.cpp`、`tests/test_all.cpp`、`tests/test_p5_p6.cpp`、`tests/test_p7_p10.cpp` |
+| 1 行情处理 | `src/p1_quote/quote.hpp` |
+| 2 风控设计 | `src/p2_risk/risk.hpp`、`src/p2_risk/risk.cpp` |
+| 3 回报分发 | `src/p3_dispatch/dispatch.hpp`、`src/p3_dispatch/observer_dispatch.hpp` |
+| 4 回报触发 | `src/p4_strategy/strategy.hpp` |
+| 5 共享账户并发风控 | `src/p5_reservation/reservation_risk.hpp`、`src/p5_reservation/reservation_risk.cpp` |
+| 6 回报状态机 | `src/p6_state/order_state.hpp`、`src/p6_state/order_state.cpp` |
+| 7 L2 盘口重建 | `src/p7_orderbook/order_book.hpp`、`src/p7_orderbook/order_book.cpp` |
+| 8 报单限流 | `src/p8_ratelimit/rate_limiter.hpp`、`src/p8_ratelimit/rate_limiter.cpp` |
+| 9 有界队列 | `src/p9_queue/bounded_queue.hpp` |
+| 10 慢消费者广播 | `src/p10_fanout/fanout.hpp` |
+| 公共类型 | `src/common/types.hpp`、`src/common/utils.hpp` |
+| 演示 / 自测 | `src/main.cpp`、`src/tests/test_all.cpp`、`src/tests/test_p5_p6.cpp`、`src/tests/test_p7_p10.cpp` |
 
 ---
 
@@ -141,9 +141,9 @@ ctest --test-dir build --output-on-failure
    - `Api` 只持有 `OrderRtnDispatcher&`，调用 `dispatch(rtn)`；
    - 新增 `ModuleD` 只需在初始化阶段 `dispatcher.subscribe(&moduleD, &ModuleD::onRtnOrder)`，
      `Api` 一行不改。
-   - 实现文件：`p3_dispatch/dispatch.hpp`。
+   - 实现文件：`src/p3_dispatch/dispatch.hpp`。
 4. **显式观察者接口 + 命名适配器（不使用匿名 lambda，采用作为第二种实现）**：
-   - 实现文件：`p3_dispatch/observer_dispatch.hpp`，命名空间
+   - 实现文件：`src/p3_dispatch/observer_dispatch.hpp`，命名空间
      `cpptest::dispatch::observer`，与 `EventBus` 并存、互不依赖；
    - `OrderRtnHandler`：分发器依赖的回调接口；
    - `ModuleOrderRtnHandler<Module>`：具名适配器，把 `Module* + 成员函数指针`
@@ -222,8 +222,8 @@ ctest --test-dir build --output-on-failure
 
 ### 设计
 
-`ReservationRisk`（`p5_reservation/reservation_risk.hpp`、
-`p5_reservation/reservation_risk.cpp`）：
+`ReservationRisk`（`src/p5_reservation/reservation_risk.hpp`、
+`src/p5_reservation/reservation_risk.cpp`）：
 
 - 每账户一个 `Account`，含自己的 `std::mutex`、限额、已用/已预占总量与按股票
   敞口、`id -> 预约` 表及自增 id。账户表本身用一把锁保护（只在首次创建/查找时用）。
@@ -258,8 +258,8 @@ ctest --test-dir build --output-on-failure
 
 ### 设计
 
-`OrderTracker`（`p6_state/order_state.hpp`、
-`p6_state/order_state.cpp`）：
+`OrderTracker`（`src/p6_state/order_state.hpp`、
+`src/p6_state/order_state.cpp`）：
 
 - 每条回报带 `orderId` 和该订单内连续递增的 `seq`。
 - `onReturn` 的结果用 `ProcessResult` 区分：
@@ -291,7 +291,7 @@ ctest --test-dir build --output-on-failure
 
 ### 测试覆盖
 
-`tests/test_p5_p6.cpp::testProblem6()`：正常流转、重复、seq 2 先到的乱序、
+`src/tests/test_p5_p6.cpp::testProblem6()`：正常流转、重复、seq 2 先到的乱序、
 3/2/1 多级补洞、撤单后 Filled 优先于 Canceled、部分成交后撤单、撤单被拒后继续成交、
 成交量回退/超量/seq=0 非法报文、多线程乱序+重复并发投递。
 
@@ -301,8 +301,8 @@ ctest --test-dir build --output-on-failure
 
 ### 设计要点
 
-`OrderBook`（`p7_orderbook/order_book.hpp`、
-`p7_orderbook/order_book.cpp`）：
+`OrderBook`（`src/p7_orderbook/order_book.hpp`、
+`src/p7_orderbook/order_book.cpp`）：
 
 - 内部用两个 `std::map`：买盘按价格降序、卖盘按价格升序，`begin()` 即最优价。
 - `applySnapshot`：全量重建；先校验整份快照（合约非空且与当前盘口一致、
@@ -322,8 +322,8 @@ ctest --test-dir build --output-on-failure
 
 ### 设计要点
 
-`OrderRateLimiter`（`p8_ratelimit/rate_limiter.hpp`、
-`p8_ratelimit/rate_limiter.cpp`）：
+`OrderRateLimiter`（`src/p8_ratelimit/rate_limiter.hpp`、
+`src/p8_ratelimit/rate_limiter.cpp`）：
 
 - 规则 key 为 `(accountId, instrument)`：`accountId == 0` 为全局规则，空合约为该
   账户所有合约。一笔报单命中所有适用规则（全局、账户级、合约级可同时生效）。
@@ -346,7 +346,7 @@ ctest --test-dir build --output-on-failure
 
 ### 设计要点
 
-`BoundedQueue<T>`（`p9_queue/bounded_queue.hpp`）：
+`BoundedQueue<T>`（`src/p9_queue/bounded_queue.hpp`）：
 
 - 环形缓冲区 + 互斥量，容量固定；支持两种溢出策略：
   - `DropOldest`（默认）：满时覆盖最旧元素，保留最新——行情/回报关心最新状态；
@@ -362,7 +362,7 @@ ctest --test-dir build --output-on-failure
 
 ### 设计要点
 
-`BroadcastFanout<T>`（`p10_fanout/fanout.hpp`）：
+`BroadcastFanout<T>`（`src/p10_fanout/fanout.hpp`）：
 
 - 每个订阅者一个独立的有界环形队列（容量固定，满丢最旧），`publish` 只做
   非阻塞入队，绝不等待任何消费者。
