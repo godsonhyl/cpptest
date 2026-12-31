@@ -39,3 +39,8 @@ add_executable(cpptest_tests_p7_p10 src/tests/test_p7_p10.cpp)
 target_link_libraries(cpptest_tests_p7_p10 PRIVATE cpptest_lib Threads::Threads)
 target_compile_options(cpptest_tests_p7_p10 PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME cpptest_tests_p7_p10 COMMAND cpptest_tests_p7_p10)
+
+add_executable(cpptest_tests_p11_p18 src/tests/test_p11_p18.cpp)
+target_link_libraries(cpptest_tests_p11_p18 PRIVATE cpptest_lib Threads::Threads)
+target_compile_options(cpptest_tests_p11_p18 PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME cpptest_tests_p11_p18 COMMAND cpptest_tests_p11_p18)
