@@ -190,7 +190,10 @@ void testProblem2() {
     // 产品C：单票 <= 10%，不能商品期货。
     CHECK(!r.check(makeOrder("600000.SH", 3)));
     CHECK(!r.check(makeOrder("CF001", 3)));
-    CHECK(r.check(makeOrder("000001.SZ", 2)) == false);  // 产品B未配置单票规则，放行
+    // 产品B 撤单率 0.6 > 0.5 时仍被拒（上面的 000001.SZ 此时不通过）。
+    CHECK(!r.check(makeOrder("000001.SZ", 2)));
+    ctx.ratios = {{2, 0.3}};
+    CHECK(r.check(makeOrder("000001.SZ", 2)));  // 撤单率恢复后放行：B 未配置单票规则
 
     // 未初始化：失败关闭。
     risk::Risk uninit;
@@ -261,10 +264,38 @@ void testProblem3() {
     CHECK(a.ids == (std::vector<uint64_t>{7, 8, 9}));
 }
 
+namespace ds = dispatch::observer;
+
+// 在回调里退订指定 token 的订阅者（测试回调内退订）。
+struct CancellingModule {
+    ds::OrderRtnHandlerList* handlers = nullptr;
+    ds::OrderRtnHandlerList::Token victim = 0;
+    std::size_t calls = 0;
+    void onRtnOrder(const OrderRtn&) {
+        ++calls;
+        if (victim != 0) {
+            handlers->remove(victim);
+            victim = 0;
+        }
+    }
+};
+
+// 在回调里新增一个 ModuleD 订阅者（测试回调内注册）。
+struct SubscribingModule {
+    ds::OrderRtnHandlerList* handlers = nullptr;
+    std::size_t calls = 0;
+    ModuleD late;
+    void onRtnOrder(const OrderRtn& rtn) {
+        ++calls;
+        if (calls == 1) {
+            handlers->add(&late, &ModuleD::onRtnOrder);
+        }
+        (void)rtn;
+    }
+};
+
 // 题 3 的第二种实现：显式观察者接口 + 命名适配器，无匿名 lambda。
 void testProblem3Observer() {
-    namespace ds = dispatch::observer;
-
     ds::OrderRtnHandlerList handlers;
     ModuleA a;
     ModuleB b;
@@ -304,6 +335,44 @@ void testProblem3Observer() {
     rtn.orderId = 24;
     api.onRtnOrder(rtn);
     CHECK(late.ids == std::vector<uint64_t>{24});
+
+    // 回调内退订另一个订阅者：不死锁；被退订者本轮不再收到（alive 标志语义），
+    // 后续分发也不再收到。
+    {
+        ds::OrderRtnHandlerList list;
+        // canceller 先注册，victim 后注册：canceller 回调里退订 victim 时，
+        // victim 尚未被本轮快照调用，应因 alive=false 被跳过。
+        CancellingModule canceller;
+        canceller.handlers = &list;
+        list.add(&canceller, &CancellingModule::onRtnOrder);
+        ModuleA victim;
+        canceller.victim = list.add(&victim, &ModuleA::onRtnOrder);
+        ds::Api listApi(list);
+        rtn.orderId = 30;
+        listApi.onRtnOrder(rtn);
+        CHECK(canceller.calls == 1);
+        CHECK(canceller.victim == 0);        // 已在回调中完成退订
+        CHECK(victim.ids.empty());           // 本轮快照中的后续回调被跳过
+        rtn.orderId = 31;
+        listApi.onRtnOrder(rtn);
+        CHECK(canceller.calls == 2);
+        CHECK(victim.ids.empty());           // 之后也不再收到
+    }
+
+    // 回调内新增订阅者：不影响本轮快照，下一轮开始收到。
+    {
+        ds::OrderRtnHandlerList list;
+        SubscribingModule adder;
+        adder.handlers = &list;
+        list.add(&adder, &SubscribingModule::onRtnOrder);
+        ds::Api listApi(list);
+        rtn.orderId = 40;
+        listApi.onRtnOrder(rtn);
+        CHECK(adder.calls == 1 && adder.late.ids.empty());
+        rtn.orderId = 41;
+        listApi.onRtnOrder(rtn);
+        CHECK(adder.late.ids == std::vector<uint64_t>{41});
+    }
 }
 
 // ======================= Problem 4 =======================

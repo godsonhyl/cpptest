@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -61,16 +62,20 @@ public:
         const Token token = m_nextToken++;
         Entry entry;
         entry.token = token;
+        entry.alive = std::make_shared<std::atomic<bool>>(true);
         entry.handler = std::make_shared<ModuleOrderRtnHandler<Module>>(module, method);
         m_entries.push_back(std::move(entry));
         return token;
     }
 
     // 按订阅编号退订；编号不存在时忽略。
+    // 退订时置 alive=false：已进入 dispatch 快照但尚未调用的回调不会再执行
+    // （与 EventBus 的语义一致）。
     void remove(Token token) {
         std::lock_guard<std::mutex> lock(m_mutex);
         for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
             if (it->token == token) {
+                it->alive->store(false, std::memory_order_release);
                 m_entries.erase(it);
                 return;
             }
@@ -81,16 +86,20 @@ public:
     // 先在锁内拷贝一份处理函数快照，再在锁外调用，允许回调里继续 add/remove。
     void dispatch(const OrderRtn& rtn) const {
         std::vector<std::shared_ptr<OrderRtnHandler>> snapshot;
+        std::vector<std::shared_ptr<std::atomic<bool>>> aliveFlags;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             snapshot.reserve(m_entries.size());
+            aliveFlags.reserve(m_entries.size());
             for (const Entry& entry : m_entries) {
                 snapshot.push_back(entry.handler);
+                aliveFlags.push_back(entry.alive);
             }
         }
-        for (const std::shared_ptr<OrderRtnHandler>& handler : snapshot) {
-            if (handler != nullptr) {
-                handler->onOrderRtn(rtn);
+        for (std::size_t i = 0; i < snapshot.size(); ++i) {
+            if (snapshot[i] != nullptr &&
+                aliveFlags[i]->load(std::memory_order_acquire)) {
+                snapshot[i]->onOrderRtn(rtn);
             }
         }
     }
@@ -98,6 +107,7 @@ public:
 private:
     struct Entry {
         Token token = 0;
+        std::shared_ptr<std::atomic<bool>> alive;
         std::shared_ptr<OrderRtnHandler> handler;
     };
 

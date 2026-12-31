@@ -1,10 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
-#include <string_view>
-
-#include "common/utils.hpp"
 
 namespace cpptest {
 
@@ -26,6 +22,7 @@ enum class RtnStatus : std::uint8_t {
     Filled,
     Canceled,
     Rejected,
+    CancelRejected,  // 撤单被拒：订单仍有效，撤单挂起状态解除
 };
 
 // 订单回报
@@ -37,6 +34,7 @@ struct OrderRtn {
     int32_t qty = 0;        // 委托数量
     int32_t filledQty = 0;  // 成交数量
     RtnStatus status = RtnStatus::New;
+    uint64_t seq = 0;  // 该订单的回报序号（从 1 开始递增，用于乱序/去重）
 };
 
 // 策略用的简化行情

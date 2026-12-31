@@ -112,6 +112,7 @@ public:
     Risk& operator=(const Risk&) = delete;
 
     // 初始化：绑定只读数据来源，必须在 check 之前调用。
+    // context 生命周期必须长于 Risk（Risk 只保存指针，不拥有 context）。
     void init(const RiskContext* context) noexcept { m_context = context; }
 
     // 全局风控（对所有产品生效）。

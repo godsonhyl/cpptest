@@ -119,6 +119,8 @@ public:
     // -----------------------------------------------------------
 
     // 以下为给 Strategy 添加的辅助接口（测试/接入用）。
+    // 注意：setter 必须在第一次 onMarketData / 收到回报之前（初始化阶段）调用；
+    // 内部报单模式下后台线程会读取 m_rtnHandler，运行期修改需由调用方自行同步。
     void setSignalBuilder(std::function<bool(const MarketData&, Order&)> fn) {
         m_signalBuilder = std::move(fn);
     }
